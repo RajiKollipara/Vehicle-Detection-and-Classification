@@ -47,17 +47,23 @@ Then install the remaining project dependencies:
 pip install -r requirements.txt
 ```
 
-## Configure Input and Output
+## Run Locally
 
-Before running, edit `INPUT_VIDEO` and `OUTPUT_VIDEO` near the top of `main.py` to point to valid local file paths. The committed defaults are Google Colab paths and will not work on most local machines.
+The script now uses the sample video in the repository by default and writes the annotated result to `outputs/annotated.mp4`. The output folder is created automatically.
 
-Run:
+Run with the sample video:
 
 ```bash
 python main.py
 ```
 
-The output is written to the path configured by `OUTPUT_VIDEO`.
+Provide your own input and output paths when needed:
+
+```bash
+python main.py --input path/to/traffic.mp4 --output outputs/result.mp4
+```
+
+Use quotes around paths that contain spaces. The script checks that the input exists and that OpenCV can create the output video before processing.
 
 ## Important Limitations
 
