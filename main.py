@@ -7,6 +7,9 @@ GAFormerNet inference script with heuristic fallback.
 Requirements: torch, torchvision, opencv-python, numpy
 """
 
+import argparse
+from pathlib import Path
+
 import cv2
 import time
 import math
@@ -26,9 +29,10 @@ PRINT_EVERY = 50
 # If you have trained GAFormerNet weights, set path here (optional).
 WEIGHTS_PATH = None   # e.g. "/content/gaformernet_best.pth" or None to use heuristics
 
-# Input / output
-INPUT_VIDEO = "/content/drive/MyDrive/Ph.D/Objective-3/Input Videos/m4.mp4"    # <-- replace with your video path
-OUTPUT_VIDEO = "/content/drive/MyDrive/Ph.D/2025-26 project/Sec-2/Output/GAFORMERNET_10.mp4"
+# Default paths are relative to this script, so the sample video works locally.
+PROJECT_DIR = Path(__file__).resolve().parent
+DEFAULT_INPUT_VIDEO = PROJECT_DIR / "VID-20260212-WA0001.mp4"
+DEFAULT_OUTPUT_VIDEO = PROJECT_DIR / "outputs" / "annotated.mp4"
 
 # Thresholds
 DETECT_SCORE_THRESH = 0.55
@@ -270,14 +274,23 @@ transform = transforms.Compose([
 # Main inference loop: process video
 # ----------------------------
 def run_video(input_path, output_path):
-    cap = cv2.VideoCapture(input_path)
+    input_file = Path(input_path).expanduser().resolve()
+    output_file = Path(output_path).expanduser().resolve()
+    if not input_file.is_file():
+        raise FileNotFoundError(f"Input video does not exist: {input_file}")
+
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    cap = cv2.VideoCapture(str(input_file))
     if not cap.isOpened():
-        raise RuntimeError(f"Cannot open video: {input_path}")
+        raise RuntimeError(f"Cannot open video: {input_file}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 20.0
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    out = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*'mp4v'), fps, (W,H))
+    out = cv2.VideoWriter(str(output_file), cv2.VideoWriter_fourcc(*'mp4v'), fps, (W,H))
+    if not out.isOpened():
+        cap.release()
+        raise RuntimeError(f"Cannot create output video: {output_file}")
     tracker = SimpleIoUTracker(iou_thresh=0.45, max_age=6)
     frame_idx = 0
     start = time.time()
@@ -344,11 +357,19 @@ def run_video(input_path, output_path):
             print(f"[{frame_idx}] frames processed — elapsed {elapsed:.1f}s")
     cap.release()
     out.release()
-    print("Done. Output saved to:", output_path)
+    print("Done. Output saved to:", output_file)
 
 # ----------------------------
-# Run
+# Command-line entry point
 # ----------------------------
+def parse_args():
+    parser = argparse.ArgumentParser(description="Detect, track, and heuristically classify vehicles in a video.")
+    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT_VIDEO, help="Input video path")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_VIDEO, help="Output video path")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    print("Starting inference. This will run with heuristic fallback if no model weights provided.")
-    run_video(INPUT_VIDEO, OUTPUT_VIDEO)
+    args = parse_args()
+    print("Starting inference with the heuristic vehicle classifier.")
+    run_video(args.input, args.output)
