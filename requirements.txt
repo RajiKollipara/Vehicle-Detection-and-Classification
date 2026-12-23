@@ -1,0 +1,7 @@
+# Install a compatible PyTorch/TorchVision pair for your system first:
+# https://pytorch.org/get-started/locally/
+
+numpy
+opencv-python
+torch
+torchvision
