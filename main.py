@@ -18,6 +18,8 @@ import torch
 import torch.nn as nn
 import torchvision
 from torchvision.ops import nms
+from classifier import heuristic_classify
+from tracker import SimpleIoUTracker
 from torchvision import transforms
 
 # ----------------------------
@@ -117,116 +119,9 @@ class GAFormerNet(nn.Module):
 # Heuristic fallback classifier (runs if WEIGHTS_PATH is None or loading fails)
 # Uses bbox aspect ratio, bbox area, simple Hough circles (wheel-like) and edge density.
 # ----------------------------
-def heuristic_classify(crop, box, frame_shape):
-    """Returns (label, confidence)"""
-    # crop: BGR image (H_crop, W_crop, 3)
-    Hf, Wf = frame_shape[:2]
-    x1,y1,x2,y2 = box
-    w = max(1.0, x2 - x1); h = max(1.0, y2 - y1)
-    aspect = w / (h + 1e-6)
-    rel_area = (w*h) / float(Wf*Hf + 1e-9)
-
-    # basic image features
-    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop is not None and crop.size>0 else np.zeros((1,1), dtype=np.uint8)
-    edges = cv2.Canny(gray, 50, 150)
-    edge_density = float(np.mean(edges > 0))
-
-    # Hough circles (conservative)
-    circles = None
-    if gray.shape[0] >= 5 and gray.shape[1] >= 5:
-        blurred = cv2.medianBlur(gray, 5)
-        circles = cv2.HoughCircles(
-            blurred, cv2.HOUGH_GRADIENT, dp=1.2, minDist=20,
-            param1=50, param2=30, minRadius=6, maxRadius=60
-        )
-    n_circles = 0 if circles is None else circles.shape[1]
-
-    # scoring
-    scores = {"Two-Wheeler": 0.0, "Three-Wheeler": 0.0, "Four-Wheeler": 0.0}
-    # Two-wheeler: narrow bbox, high edge density, often 1-2 circles
-    if aspect < 0.6:
-        scores["Two-Wheeler"] += 1.0
-    if edge_density > 0.02:
-        scores["Two-Wheeler"] += 0.3
-    if n_circles >= 1:
-        scores["Two-Wheeler"] += 0.4
-
-    # Three-wheeler: medium aspect, medium area
-    if 0.6 <= aspect < 1.25:
-        scores["Three-Wheeler"] += 1.0
-    if 0.01 < rel_area < 0.02:
-        scores["Three-Wheeler"] += 0.3
-    if n_circles == 1:
-        scores["Three-Wheeler"] += 0.4
-
-    # Four-wheeler: wider aspect, larger area, >=2 circles often
-    if aspect >= 1.0:
-        scores["Four-Wheeler"] += 0.8
-    if rel_area >= 0.008:
-        scores["Four-Wheeler"] += 0.4
-    if n_circles >= 2:
-        scores["Four-Wheeler"] += 0.6
-
-    # choose best
-    chosen = max(scores, key=scores.get)
-    conf = min(1.0, scores[chosen] / 1.8)
-    return chosen, conf
-
 # ----------------------------
 # Small IoU tracker to build short tracklets (K frames)
 # ----------------------------
-class SimpleIoUTracker:
-    def __init__(self, iou_thresh=0.4, max_age=6):
-        self.tracks = {}  # id -> {'box': [x1,y1,x2,y2], 'last_frame': idx, 'history': [boxes]}
-        self.next_id = 0
-        self.iou_thresh = iou_thresh
-        self.max_age = max_age
-    def update(self, proposals, frame_idx):
-        """
-        proposals: list of [x1,y1,x2,y2] (floats)
-        returns: list of (track_id, track_info)
-        """
-        assigned = set()
-        track_ids = list(self.tracks.keys())
-        if len(track_ids) == 0:
-            for p in proposals:
-                self.tracks[self.next_id] = {'box': p, 'last_frame': frame_idx, 'history': [p]}
-                self.next_id += 1
-            return list(self.tracks.items())
-
-        # compute IoU between existing last boxes and new proposals
-        from torchvision.ops import box_iou
-        prev_boxes = torch.tensor([self.tracks[t]['box'] for t in track_ids], dtype=torch.float32)
-        if len(proposals) == 0:
-            # age & cleanup
-            to_del = []
-            for tid in track_ids:
-                if frame_idx - self.tracks[tid]['last_frame'] > self.max_age:
-                    to_del.append(tid)
-            for tid in to_del: del self.tracks[tid]
-            return list(self.tracks.items())
-        prop_boxes = torch.tensor(proposals, dtype=torch.float32)
-        ious = box_iou(prev_boxes, prop_boxes).cpu().numpy()  # (T, N)
-
-        used_props = set()
-        for ti, tid in enumerate(track_ids):
-            ni = int(np.argmax(ious[ti]))
-            if ious[ti, ni] >= self.iou_thresh and ni not in used_props:
-                b = proposals[ni]
-                self.tracks[tid]['box'] = b
-                self.tracks[tid]['history'].append(b)
-                self.tracks[tid]['last_frame'] = frame_idx
-                used_props.add(ni)
-        # new tracks for unmatched proposals
-        for i, p in enumerate(proposals):
-            if i not in used_props:
-                self.tracks[self.next_id] = {'box': p, 'last_frame': frame_idx, 'history': [p]}
-                self.next_id += 1
-        # remove old tracks
-        to_del = [tid for tid in list(self.tracks.keys()) if frame_idx - self.tracks[tid]['last_frame'] > self.max_age]
-        for tid in to_del: del self.tracks[tid]
-        return list(self.tracks.items())
-
 # ----------------------------
 # Utilities
 # ----------------------------
