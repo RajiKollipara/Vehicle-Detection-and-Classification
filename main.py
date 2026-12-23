@@ -132,8 +132,13 @@ def heuristic_classify(crop, box, frame_shape):
     edge_density = float(np.mean(edges > 0))
 
     # Hough circles (conservative)
-    circles = cv2.HoughCircles(cv2.medianBlur(gray,5), cv2.HOUGH_GRADIENT, dp=1.2, minDist=20,
-                               param1=50, param2=30, minRadius=6, maxRadius=60)
+    circles = None
+    if gray.shape[0] >= 5 and gray.shape[1] >= 5:
+        blurred = cv2.medianBlur(gray, 5)
+        circles = cv2.HoughCircles(
+            blurred, cv2.HOUGH_GRADIENT, dp=1.2, minDist=20,
+            param1=50, param2=30, minRadius=6, maxRadius=60
+        )
     n_circles = 0 if circles is None else circles.shape[1]
 
     # scoring
@@ -313,37 +318,44 @@ def run_video(input_path, output_path):
         boxes = boxes[keep_mask]
         scores = scores[keep_mask]
         if len(boxes) == 0:
+            tracker.update([], frame_idx)
             out.write(frame)
             continue
-        # filter by area
-        areas = (boxes[:,2]-boxes[:,0])*(boxes[:,3]-boxes[:,1])
-        boxes = boxes[areas >= MIN_BOX_AREA]
+        # Filter by area while keeping each detector confidence aligned.
+        areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+        area_mask = areas >= MIN_BOX_AREA
+        boxes = boxes[area_mask]
+        scores = scores[area_mask]
         if len(boxes) == 0:
-            out.write(frame); continue
-        # NMS
-        keep_idx = nms(torch.tensor(boxes), torch.tensor([1.0]*len(boxes)), NMS_IOU).cpu().numpy().tolist()
+            tracker.update([], frame_idx)
+            out.write(frame)
+            continue
+        # NMS uses the detector's actual confidence scores.
+        keep_idx = nms(
+            torch.as_tensor(boxes, dtype=torch.float32),
+            torch.as_tensor(scores, dtype=torch.float32),
+            NMS_IOU
+        ).cpu().numpy().tolist()
         boxes = boxes[keep_idx]
         # update tracker (list of boxes)
         proposals = [list(map(float, b)) for b in boxes]
         tracks = tracker.update(proposals, frame_idx)  # list of (track_id, track_info)
         # For each track produce classification (use the latest history)
         for tid, tinfo in tracks:
+            # Draw only tracks that received a detection in this frame.
+            if tinfo['last_frame'] != frame_idx:
+                continue
             history = tinfo['history'][-5:]  # last K frames (K=5)
             last_box = history[-1]
-            x1,y1,x2,y2 = map(int, last_box)
-            # crop is required for heuristic or model
-            if x2<=x1 or y2<=y1:
+            x1, y1, x2, y2 = map(int, last_box)
+            # Clamp coordinates to the current frame before cropping/drawing.
+            x1 = max(0, min(x1, W - 1))
+            y1 = max(0, min(y1, H - 1))
+            x2 = max(0, min(x2, W))
+            y2 = max(0, min(y2, H))
+            if x2 <= x1 or y2 <= y1:
                 continue
             crop = frame[y1:y2, x1:x2].copy()
-            # If model available, prepare tracklet input
-            if use_model and model_net is not None:
-                # build imgs_seq (K,3,H,W)
-                imgs = []
-                for b_hist in history:
-                    bx1,by1,bx2,by2 = b_hist
-                    # <-- note: above line contains invalid names. We'll fix below with robust code.
-                    pass
-            # fallback heuristic classification
             label, conf = heuristic_classify(crop, last_box, frame.shape)
             # draw green box and red text
             cv2.rectangle(frame, (x1,y1), (x2,y2), (0,255,0), 2)   # green box
