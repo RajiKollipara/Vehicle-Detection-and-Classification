@@ -23,17 +23,29 @@ The script also contains a GAFormerNet-style appearance/geometry attention model
 ## Repository Files
 
 - `main.py` — detection, tracking, classification, and video-output pipeline
-- `VID-20260212-WA0001.mp4` — sample video
+- `requirements.txt` — Python package dependencies
+- `VID-20260212-WA0001.mp4` — sample input video
 
 ## Setup
 
-Use Python 3. Install compatible versions of PyTorch and TorchVision for your operating system, then install the remaining dependencies:
+Use Python 3 and create a virtual environment:
 
 ```bash
-pip install opencv-python numpy
+python -m venv .venv
 ```
 
-Install PyTorch and TorchVision using the instructions for your CPU or CUDA environment: https://pytorch.org/get-started/locally/
+Activate it:
+
+- Windows: `.venv\\Scripts\\activate`
+- macOS/Linux: `source .venv/bin/activate`
+
+Install a compatible PyTorch and TorchVision pair for your operating system and CPU/CUDA setup using the official selector: https://pytorch.org/get-started/locally/
+
+Then install the remaining project dependencies:
+
+```bash
+pip install -r requirements.txt
+```
 
 ## Configure Input and Output
 
