@@ -22,9 +22,26 @@ The script also contains a GAFormerNet-style appearance/geometry attention model
 
 ## Repository Files
 
-- `main.py` — detection, tracking, classification, and video-output pipeline
+- `main.py` — video pipeline, detector setup, and command-line interface
+- `tracker.py` — reusable IoU-based vehicle tracking
+- `classifier.py` — heuristic vehicle-category classification
 - `requirements.txt` — Python package dependencies
+- `.gitignore` — excludes local environments, generated videos, caches, and model weights
 - `VID-20260212-WA0001.mp4` — sample input video
+
+## Project Structure
+
+```text
+Vehicle-Detection-and-Classification/
+├── main.py          # Video processing and detector orchestration
+├── tracker.py       # IoU-based tracking logic
+├── classifier.py   # Heuristic vehicle classification
+├── requirements.txt
+├── .gitignore
+└── VID-20260212-WA0001.mp4
+```
+
+The tracking and classification logic live in separate modules so they can be reviewed and maintained independently of the video-processing entry point.
 
 ## Setup
 
