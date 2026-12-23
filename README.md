@@ -1,32 +1,57 @@
 # Vehicle Detection and Classification System
 
-An IEEE B.Tech project that detects and classifies vehicles from live or recorded traffic video using Python and Computer Vision.
+A Python computer-vision project that processes traffic video, detects vehicle objects, tracks detections across frames, and assigns one of three broad vehicle categories: **Two-Wheeler**, **Three-Wheeler**, or **Four-Wheeler**.
 
-## Features
+## Current Pipeline
 
-* Detects vehicles from video
-* Classifies Two-Wheeler, Three-Wheeler, and Four-Wheeler
-* Draws bounding boxes and labels
-* Processes MP4 video and generates annotated output
+1. Read an input video with OpenCV.
+2. Run a COCO-pretrained Faster R-CNN detector from TorchVision.
+3. Filter detections to vehicle-related COCO classes and apply a minimum-area filter.
+4. Associate detections across frames using a lightweight IoU-based tracker.
+5. Assign a vehicle category using image and bounding-box heuristics.
+6. Draw bounding boxes and labels and write an annotated MP4 output.
 
-## Technologies Used
+The script also contains a GAFormerNet-style appearance/geometry attention model definition and an optional weights-loading path. **The current checked-in inference path uses the heuristic fallback**; trained GAFormerNet weights are not included, and the model-based tracklet inference section is unfinished.
 
-* Python
-* OpenCV
-* PyTorch
-* TorchVision
-* NumPy
+## Technologies
 
-## Project Files
+- Python
+- PyTorch and TorchVision
+- OpenCV
+- NumPy
 
-* `main.py` — Main Python source code
-* `VID-20260212-WA0001.mp4` — Sample input video
+## Repository Files
 
-## How to Run
+- `main.py` — detection, tracking, classification, and video-output pipeline
+- `VID-20260212-WA0001.mp4` — sample video
 
-1. Install the required libraries.
-2. Place the input video in the project folder.
-3. Run `python main.py`.
+## Setup
+
+Use Python 3. Install compatible versions of PyTorch and TorchVision for your operating system, then install the remaining dependencies:
+
+```bash
+pip install opencv-python numpy
+```
+
+Install PyTorch and TorchVision using the instructions for your CPU or CUDA environment: https://pytorch.org/get-started/locally/
+
+## Configure Input and Output
+
+Before running, edit `INPUT_VIDEO` and `OUTPUT_VIDEO` near the top of `main.py` to point to valid local file paths. The committed defaults are Google Colab paths and will not work on most local machines.
+
+Run:
+
+```bash
+python main.py
+```
+
+The output is written to the path configured by `OUTPUT_VIDEO`.
+
+## Important Limitations
+
+- Vehicle subcategory labels are produced by a heuristic, not a validated trained classifier in the current default run.
+- Detection quality depends on the pretrained detector, video conditions, and configured thresholds.
+- The optional GAFormerNet weights path is not a ready-to-use trained model workflow yet.
 
 ## Author
 
